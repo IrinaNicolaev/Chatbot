@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    app: ai-chatbot-ci
+spec:
+  serviceAccountName: jenkins
+  containers:
+    - name: python
+      image: python:3.11-slim
+      imagePullPolicy: IfNotPresent
+      command: ["cat"]
+      tty: true
+    - name: docker
+      image: docker:25.0.5-dind
+      tty: true
+      securityContext:
+        privileged: true
+      command: ["dockerd-entrypoint.sh"]
+      args:
+        - --host=tcp://0.0.0.0:2375
+        - --host=unix:///var/run/docker.sock

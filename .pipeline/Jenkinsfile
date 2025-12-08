@@ -1,0 +1,153 @@
+pipeline {
+  options {
+    skipDefaultCheckout()
+  }
+
+  agent {
+    kubernetes {
+      yamlFile '.pipeline/CI_pod.yaml'
+      defaultContainer 'python'
+    }
+  }
+
+  environment {
+    PROJECT         = "cop_dotnet/data-team-dotnet-project/ai-chatbot"
+    REGISTRY        = "nexus.tooling.mddinternship.com"
+    IMAGE_NAME      = "${REGISTRY}/${PROJECT}"
+    DOCKERFILE_PATH = "Dockerfile"
+    CI              = 'true'
+    VITE_API_URL    = "/api-gateway"
+    CD_JOB          = "CoPdotNet/CD/AI-chatbot/"
+  }
+
+  stages {
+    stage('GitLab Status + Build') {
+      steps {
+        script {
+          String imageSourceCommit
+
+          gitlabCommitStatus(name: "jenkins-ci") {
+
+            stage('Checkout') {
+              def branch = env.gitlabSourceBranch ?: env.gitlabBranch ?: "feature/MDDAP004-297-AI-Chatbot" //
+              echo "=== Checkout branch: ${branch} ==="
+
+              checkout([
+                $class: 'GitSCM',
+                branches: [[name: "*/${branch}"]],
+                userRemoteConfigs: [[
+                  credentialsId: 'userpass-mihaigl',
+                  url: 'https://gitlab.tool.mddinternship.com/cop_dotnet/data-team-dotnet-project/ai-chatbot.git',
+                  refspec: '+refs/heads/*:refs/remotes/origin/* +refs/merge-requests/*/head:refs/remotes/origin/mr/*'
+                ]]
+              ])
+
+              imageSourceCommit = sh(
+                script: '''
+                  head=$(cat .git/HEAD)
+                  if echo "$head" | grep -q "^ref:"; then
+                    ref=$(echo "$head" | sed 's/ref: //')
+                    if [ -f ".git/$ref" ]; then
+                      cat ".git/$ref"
+                    else
+                      grep " $ref$" .git/packed-refs | awk '{print $1}'
+                    fi
+                  else
+                    echo "$head"
+                  fi
+                ''',
+                returnStdout: true
+              ).trim()
+
+              env.GIT_COMMIT = imageSourceCommit ?: env.GIT_COMMIT
+              echo "HEAD commit for this build: ${imageSourceCommit}"
+              echo "Jenkins GIT_COMMIT: ${env.GIT_COMMIT}"
+            }
+
+            stage('Set Image Tag') {
+              def baseCommit = imageSourceCommit ?: (env.GIT_COMMIT ?: 'unknown')
+              env.GIT_COMMIT_SHORT = baseCommit.take(7)
+              env.IMAGE_TAG = "${env.GIT_COMMIT_SHORT}-${env.BUILD_NUMBER}"
+              echo "Computed image tag from ${baseCommit}: ${env.IMAGE_TAG}"
+            }
+
+            stage('Install, Lint & Test') {
+              container('node') {
+                sh '''
+                  set -e
+                  corepack enable
+                  corepack prepare pnpm@latest --activate
+                  pnpm install --no-frozen-lockfile
+                  pnpm add -D ts-node
+                  pnpm run lint
+                  pnpm test --reporters=default
+                '''
+              }
+            }
+
+            stage('Build Docker Image') {
+              container('docker') {
+                sh """
+                  docker build \
+                    --build-arg VITE_API_URL=${VITE_API_URL} \
+                    --build-arg CI=${CI} \
+                    -t ${IMAGE_NAME}:${IMAGE_TAG} \
+                    -f ${DOCKERFILE_PATH} .
+                  docker images ${PROJECT}
+                """
+              }
+            }
+
+            stage('Docker Login') {
+              container('docker') {
+                withCredentials([usernamePassword(
+                  credentialsId: 'nexus-user-password',
+                  usernameVariable: 'NUSER',
+                  passwordVariable: 'NPASS'
+                )]) {
+                  sh '''
+                    echo "$NPASS" | docker login $REGISTRY -u "$NUSER" --password-stdin
+                  '''
+                }
+              }
+            }
+
+            stage('Push Docker Image') {
+              container('docker') {
+                sh "docker push ${IMAGE_NAME}:${IMAGE_TAG}"
+              }
+            }
+
+            stage('Trigger CD Job') {
+              if (currentBuild.currentResult == 'SUCCESS') {
+                echo "Triggering CD job ${env.CD_JOB} with image ${IMAGE_NAME}:${IMAGE_TAG}"
+                build job: env.CD_JOB,
+                  wait: true,
+                  propagate: true,
+                  parameters: [
+                    string(name: 'imageName', value: "${IMAGE_NAME}:${IMAGE_TAG}")
+                  ]
+              } else {
+                echo "Skipping CD job, result is: ${currentBuild.currentResult}"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  post {
+    always {
+      container('docker') {
+        sh 'docker system prune -af || true'
+      }
+    }
+    success {
+      echo "=== Build complete: ${IMAGE_NAME}:${IMAGE_TAG} ==="
+    }
+    failure {
+      echo "Pipeline failed"
+    }
+  }
+}
