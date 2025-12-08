@@ -16,7 +16,6 @@ pipeline {
     IMAGE_NAME      = "${REGISTRY}/${PROJECT}"
     DOCKERFILE_PATH = "Dockerfile"
     CI              = 'true'
-    VITE_API_URL    = "/api-gateway"
     CD_JOB          = "CoPdotNet/CD/AI-chatbot/"
   }
 
@@ -28,8 +27,11 @@ pipeline {
 
           gitlabCommitStatus(name: "jenkins-ci") {
 
+            // -----------------------------
+            // Checkout
+            // -----------------------------
             stage('Checkout') {
-              def branch = env.gitlabSourceBranch ?: env.gitlabBranch ?: "feature/MDDAP004-297-AI-Chatbot" //
+              def branch = env.gitlabSourceBranch ?: env.gitlabBranch ?: "feature/MDDAP004-297-AI-Chatbot"
               echo "=== Checkout branch: ${branch} ==="
 
               checkout([
@@ -64,6 +66,9 @@ pipeline {
               echo "Jenkins GIT_COMMIT: ${env.GIT_COMMIT}"
             }
 
+            // -----------------------------
+            // Set Image Tag
+            // -----------------------------
             stage('Set Image Tag') {
               def baseCommit = imageSourceCommit ?: (env.GIT_COMMIT ?: 'unknown')
               env.GIT_COMMIT_SHORT = baseCommit.take(7)
@@ -71,33 +76,64 @@ pipeline {
               echo "Computed image tag from ${baseCommit}: ${env.IMAGE_TAG}"
             }
 
+            // -----------------------------
+            // Install, Lint & Test (Python)
+            // -----------------------------
             stage('Install, Lint & Test') {
-              container('node') {
+              container('python') {
                 sh '''
                   set -e
-                  corepack enable
-                  corepack prepare pnpm@latest --activate
-                  pnpm install --no-frozen-lockfile
-                  pnpm add -D ts-node
-                  pnpm run lint
-                  pnpm test --reporters=default
+
+                  python -m venv venv
+                  . venv/bin/activate
+
+                  pip install --upgrade pip
+
+                  if [ -f "requirements.txt" ]; then
+                    pip install -r requirements.txt
+                  fi
+
+                  if [ -f "requirements-dev.txt" ]; then
+                    pip install -r requirements-dev.txt
+                  fi
+
+                  # optional lint
+                  if command -v flake8 >/dev/null 2>&1; then
+                    echo "Running flake8..."
+                    flake8 .
+                  else
+                    echo "flake8 not installed, skipping lint."
+                  fi
+
+                  # optional tests
+                  if command -v pytest >/dev/null 2>&1; then
+                    echo "Running pytest..."
+                    pytest
+                  else
+                    echo "pytest not installed, skipping tests."
+                  fi
                 '''
               }
             }
 
+            // -----------------------------
+            // Build Docker Image
+            // -----------------------------
             stage('Build Docker Image') {
               container('docker') {
                 sh """
                   docker build \
-                    --build-arg VITE_API_URL=${VITE_API_URL} \
                     --build-arg CI=${CI} \
                     -t ${IMAGE_NAME}:${IMAGE_TAG} \
                     -f ${DOCKERFILE_PATH} .
-                  docker images ${PROJECT}
+                  docker images ${IMAGE_NAME}
                 """
               }
             }
 
+            // -----------------------------
+            // Docker Login
+            // -----------------------------
             stage('Docker Login') {
               container('docker') {
                 withCredentials([usernamePassword(
@@ -112,12 +148,18 @@ pipeline {
               }
             }
 
+            // -----------------------------
+            // Push Docker Image
+            // -----------------------------
             stage('Push Docker Image') {
               container('docker') {
                 sh "docker push ${IMAGE_NAME}:${IMAGE_TAG}"
               }
             }
 
+            // -----------------------------
+            // Trigger CD Job
+            // -----------------------------
             stage('Trigger CD Job') {
               if (currentBuild.currentResult == 'SUCCESS') {
                 echo "Triggering CD job ${env.CD_JOB} with image ${IMAGE_NAME}:${IMAGE_TAG}"
@@ -131,11 +173,11 @@ pipeline {
                 echo "Skipping CD job, result is: ${currentBuild.currentResult}"
               }
             }
-          }
-        }
-      }
-    }
-  }
+          } // gitlabCommitStatus
+        } // script
+      } // steps
+    } // stage GitLab Status + Build
+  } // stages
 
   post {
     always {
