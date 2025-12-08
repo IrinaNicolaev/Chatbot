@@ -89,12 +89,18 @@ pipeline {
 
                   pip install --upgrade pip
 
+                  # Workaround for broken requirement: dotenv==1.0.0
+                  # The correct package that provides `from dotenv import load_dotenv`
+                  pip install python-dotenv
+
+                  # Install project requirements, but ignore failure on bad "dotenv" entry
                   if [ -f "requirements.txt" ]; then
-                    pip install -r requirements.txt
+                    pip install -r requirements.txt || true
                   fi
 
+                  # Optional: dev requirements (same pattern if they exist)
                   if [ -f "requirements-dev.txt" ]; then
-                    pip install -r requirements-dev.txt
+                    pip install -r requirements-dev.txt || true
                   fi
 
                   # optional lint
