@@ -7,18 +7,11 @@ from agents import SQLAgentSystem, agent_chain
 from pdf_exporter import table_to_pdf_bytes
 
 
-# --------------------------------------
-# PAGE CONFIG
-# --------------------------------------
 st.set_page_config(
     page_title="Operational Portal - AI Chatbot",
     layout="wide",
 )
 
-
-# --------------------------------------
-# GLOBAL CSS (FULL WIDTH + CLEAN INPUT)
-# --------------------------------------
 st.markdown(
     """
     <style>
@@ -74,6 +67,45 @@ st.markdown(
         max-width: 80%;
         margin-bottom: 0.3rem;
     }
+        /* ROW CHAT + ICON */
+    .chat-row {
+        display: flex;
+        align-items: center
+       
+    }
+
+    .bot-row {
+        justify-content: flex-start;
+    }
+
+    .user-row {
+        justify-content: flex-end;
+    }
+
+    .chat-icon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0 6px;
+    }
+
+    .chat-msg {
+        max-width: 80%;
+    }
+
+    .user-row .chat-msg {
+        order: 1;
+    }
+    .user-row .chat-icon {
+        order: 2;
+    }
+
+    .bot-row .chat-icon {
+        order: 1;
+    }
+    .bot-row .chat-msg {
+        order: 2;
+    }
 
     .user-label {
         text-align: right;
@@ -124,8 +156,7 @@ st.markdown(
     .input-container small {
         display: none !important;
     }
-
-    /* FULL WIDTH INPUT */
+  
     .stTextInput {
         width: 100% !important;
         border: none !important;
@@ -139,7 +170,6 @@ st.markdown(
         box-shadow: none !important;
     }
 
-    /* INPUT PILL VERDE */
     .stTextInput > div > div {
         background: white !important;
         border: 2px solid #5aa020 !important;
@@ -157,7 +187,7 @@ st.markdown(
         font-size: 1rem !important;
     }
 
-    /* FOCUS EFFECT */
+
     .stTextInput > div > div:focus-within {
         border: 2px solid #5aa020 !important;
         box-shadow: 0 0 0 3px rgba(90,160,32,0.15) !important;
@@ -178,19 +208,36 @@ st.markdown(
     .stButton > button:hover {
         background-color: #4a8a18;
     }
+    
 
     /* Remove Streamlit Branding */
     #MainMenu, footer, header, .stDeployButton {display:none !important;}
+    [data-testid="stChatInput"] {
+    border: 2px solid #5aa020 !important;
+    border-radius: 28px !important;
+}
 
+[data-testid="stChatInput"]:focus-within {
+    border: 2px solid #5aa020 !important;
+    box-shadow: 0 0 0 3px rgba(90,160,32,0.15) !important;
+}
+
+[data-testid="stChatInput"] textarea {
+    border: none !important;
+    outline: none !important;
+}
+[data-testid="stChatInput"] * {
+    border-color: #5aa020 !important;
+}
+
+[data-testid="stChatInput"] textarea {
+    caret-color: #5aa020 !important;
+}
     </style>
     """,
     unsafe_allow_html=True,
 )
 
-
-# --------------------------------------
-# INIT AGENT
-# --------------------------------------
 @st.cache_resource
 def init_agent() -> SQLAgentSystem:
     engine = create_engine_from_env()
@@ -219,68 +266,62 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-
-# --------------------------------------
-# WRAPPER PENTRU CHAT + INPUT
-#   - dacă avem mesaje => <div class="has-messages"> ... </div>
-#   - dacă NU avem mesaje => nu punem clasa, input rămâne la 8rem
-# --------------------------------------
-
-
-
-# --------------------------------------
-# CHAT HISTORY (fără container gol)
-# --------------------------------------
 if st.session_state["messages"]:
-    st.markdown('<div class="chat-container">', unsafe_allow_html=True)
-
     for msg in st.session_state["messages"]:
         if msg["role"] == "user":
-            st.markdown('<div class="user-label">You</div>', unsafe_allow_html=True)
             st.markdown(
-                f'<div class="user-msg">{msg["content"]}</div>',
+                f'''
+                <div class="chat-row user-row">
+                    <div class="chat-msg user-msg">{msg["content"]}</div>
+                    <div class="chat-icon">
+                        <svg width="22" height="22" viewBox="0 0 16 16" fill="#1565c0" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M8 7C9.65685 7 11 5.65685 11 4C11 2.34315 9.65685 1 8 1C6.34315 1 5 2.34315 5 4C5 5.65685 6.34315 7 8 7Z" />
+                        <path d="M14 12C14 10.3431 12.6569 9 11 9H5C3.34315 9 2 10.3431 2 12V15H14V12Z" />
+                        </svg>
+                    </div>
+                </div>
+                ''',
                 unsafe_allow_html=True,
             )
         else:
-            st.markdown('<div class="bot-label">AI Chatbot</div>', unsafe_allow_html=True)
+            # Mesaj BOT + icon
             st.markdown(
-                f'<div class="bot-msg">{msg["content"]}</div>',
+                f'''
+                <div class="chat-row bot-row">
+                    <div class="chat-icon">
+                        <svg width="22" height="22" viewBox="0 0 16 16" fill="#5aa020" xmlns="http://www.w3.org/2000/svg">
+                        <path fill-rule="evenodd" clip-rule="evenodd"
+                                d="M8.48 4h4l.5.5v2.03h.52l.5.5V8l-.5.5h-.52v3l-.5.5H9.36l-2.5 2.76L6 14.4V12H3.5l-.5-.64V8.5h-.5L2 8v-.97l.5-.5H3V4.36L3.53 4h4V2.86A1 1 0 0 1 7 2a1 1 0 0 1 2 0 1 1 0 0 1-.52.83V4zM12 8V5H4v5.86l2.5.14H7v2.19l1.8-2.04.35-.15H12V8zm-2.12.51a2.71 2.71 0 0 1-1.37.74v-.01a2.71 2.71 0 0 1-2.42-.74l-.7.71c.34.34.745.608 1.19.79.45.188.932.286 1.42.29a3.7 3.7 0 0 0 2.58-1.07l-.7-.71zM6.49 6.5h-1v1h1v-1zm3 0h1v1h-1v-1z" />
+                        </svg>
+                    </div>
+                    <div class="chat-msg bot-msg">{msg["content"]}</div>
+                </div>
+                ''',
                 unsafe_allow_html=True,
             )
+            if msg.get("sql_query"):
+                with st.expander("🔍 Generated SQL for this answer"):
+                    st.code(msg["sql_query"], language="sql")
 
             # aici poți adăuga tabele, SQL, PDF etc.
             if msg.get("data"):
                 df = pd.DataFrame(msg["data"])
                 st.dataframe(df, use_container_width=True)
 
-    st.markdown("</div>", unsafe_allow_html=True)  # </div class="chat-container">
+                            # PDF export
+                pdf_bytes = table_to_pdf_bytes(df)
+                st.download_button(
+                    label="📥 Download PDF",
+                    data=pdf_bytes,
+                    file_name="query_results.pdf",
+                    mime="application/pdf",
+                    key=f"pdf_{msg['id']}",
+                )
 
 
-# --------------------------------------
-# INPUT SECTION (FORM = ENTER MERGE)
-# --------------------------------------
-#st.markdown('<div class="input-container">', unsafe_allow_html=True)
+user_query = st.chat_input("Ask anything...")
 
-with st.form(key="chat_form", clear_on_submit=True):
-    user_query = st.text_input(
-        "input_label",              # label tehnic, ascuns din CSS
-        placeholder="Ask anything...",
-        label_visibility="collapsed",
-        key="chat_input",
-    )
-
-    col1, col2, col3 = st.columns([4, 1, 4])
-    with col2:
-        submitted = st.form_submit_button("Send", use_container_width=True)
-
-# st.markdown("</div>", unsafe_allow_html=True)  # </div class="input-container">
-# st.markdown("</div>", unsafe_allow_html=True)  # </div sau </div class="has-messages">
-
-
-# --------------------------------------
-# HANDLE SEND
-# --------------------------------------
-if submitted and user_query:
+if user_query:
     # user message
     st.session_state["messages"].append(
         {"role": "user", "content": user_query}
