@@ -125,3 +125,4 @@ if __name__ == "__main__":
     schema = get_llm_schema(eng, only_schemas=("app",), include_views=False)
     print("\nSCHEMA (app) \n")
     print(schema)
+
