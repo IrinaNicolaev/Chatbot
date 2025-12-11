@@ -1,0 +1,27 @@
+[server]
+headless = true
+port = 8501
+address = "0.0.0.0"
+baseUrlPath = "chatbot"
+enableCORS = false
+enableXsrfProtallowEmbedding = true
+allowEmbedding = true
+
+
+
+[browser]
+#gatherUsageStats = false
+serverAddress = "cop-dotnet-team.tooling.mddinternship.com"
+serverPort = 443
+
+
+[theme]
+base = "light"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#ffffff"
+showWidgetBorder = true
+redColor = "#92b7b3"
+primaryColor = "#92b7b3"
+dataframeHeaderBackgroundColor = "#e9f3f2"
+dataframeBorderColor = "#92b7b3"
+grayColor = "#404042"
